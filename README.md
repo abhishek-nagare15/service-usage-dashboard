@@ -1,25 +1,27 @@
 # Service usage dashboard
 
-An operations dashboard for reviewing service traffic, errors, latency and known costs. Filter by service or date, search the health table, and expand the dataset-wide quality report. The interface follows the system theme and remembers a manual light or dark selection.
+Review traffic, errors, latency and costs across eight services. The dashboard puts worsening services first and highlights critical changes. Filter by service and date, search the health table, or expand the data quality report for the full dataset.
+
+## Technology stack
+
+- **Backend** — Java 8, Spring Boot 2.7.18 and Jackson
+- **Frontend** — HTML, CSS and vanilla JavaScript
+- **Build and tests** — Maven 3.9.11 via the Maven Wrapper and JUnit 5
 
 ## Run locally
 
-Install a Java 8 JDK, set `JAVA_HOME` to its directory and put its `bin` directory first on your path. Check that `javac -version` reports `1.8`. Run from the repository root with port 8080 available. The Maven Wrapper downloads Maven 3.9.11 and dependencies on first use. No separate database or frontend server is required.
+Install a Java 8 JDK, set `JAVA_HOME` to the JDK directory and add its `bin` directory to your `PATH`. Check that `javac -version` reports `1.8`. The first run needs internet access to download Maven and dependencies.
+
+Run these commands from the repository root. The application uses port 8080 and requires no separate database or frontend server.
 
 | Task | Windows PowerShell | macOS / Linux |
 | --- | --- | --- |
 | Start | `.\mvnw.cmd spring-boot:run` | `./mvnw spring-boot:run` |
 | Test | `.\mvnw.cmd test` | `./mvnw test` |
 
-Open [the dashboard](http://localhost:8080/). Spring Boot serves the static page and [GET /api/dashboard](http://localhost:8080/api/dashboard). Optional filters are `service`, `from` and `to` (inclusive, YYYY-MM-DD). The default is the final seven days of the cleaned data.
+Open [the dashboard](http://localhost:8080/). The responsive layout follows your system theme and remembers your light or dark mode selection.
 
-The eight JUnit 5 tests cover data cleaning, invalid input, weighted rates, empty results and trend detection.
-
-## Why Java 8
-
-I chose Java 8 because it is the version I know best and can explain confidently in an interview. The models use constructors, final fields and getters. The service groups records once and uses ordinary loops for the calculations.
-
-Spring Boot 2.7.18 supports Java 8. It is a legacy release, and [open-source support for Spring Boot 2.x has ended](https://spring.io/blog/2023/11/23/spring-boot-2-7-18-available-now/). This project is a local interview exercise. A production deployment should use a supported stack.
+**All eight JUnit tests passed** in the latest local run. They cover data cleaning, invalid input, weighted rates, empty results and trend detection.
 
 ## Screenshots
 
@@ -27,34 +29,40 @@ Spring Boot 2.7.18 supports Java 8. It is a legacy release, and [open-source sup
 | --- | --- |
 | ![Light dashboard with service health and data quality](docs/screenshots/light.png) | ![Dark dashboard with service health and data quality](docs/screenshots/dark.png) |
 
-## Data and metrics
+## Architecture and performance
 
-The loader reads the bundled JSON once at startup. It removes exact duplicates before normalizing service names. For conflicting observations with the same date, normalized service and region, it assumes the unique already-trimmed lowercase spelling is authoritative. It quarantines the other rows, or the whole group if there is no unique match. Missing service-days are reported without filling gaps.
+Spring Boot serves the static frontend and [GET /api/dashboard](http://localhost:8080/api/dashboard). The endpoint accepts optional `service`, `from` and `to` parameters. Dates are inclusive and use `YYYY-MM-DD`. The default view covers all services for the seven calendar days ending on the latest accepted date.
 
-Null latency and negative cost are excluded only from their respective calculations. Unusable identity fields, invalid traffic counts and negative latency fail startup. The error rate uses total errors divided by total requests. Unavailable metrics return null. Worst daily P95 is the highest recorded daily percentile.
+- `UsageDataLoader` reads and cleans the bundled JSON once at startup.
+- `DashboardService` groups immutable observations by service once, scans the relevant histories and combines service totals. Each request uses its own counters.
+- `DashboardController` parses filters and returns JSON. The browser cancels superseded requests, avoids duplicate filter submissions and searches existing rows locally.
 
-Status compares the seven days ending on `to` with the previous seven days, independently of `from`. Each metric needs five valid days per window. A rise of 0.5 percentage points in error rate or 30% in average daily P95 triggers Worsening. Both trigger Critical. These are operational heuristics. Stable requires both comparisons to be available.
+## Metrics and alerts
 
-## Limitations
+The summary shows total requests, weighted error rate (total errors divided by total requests, expressed as a percentage) and the highest valid daily P95 latency. The table also shows errors, average daily P95 and known USD cost. Unavailable metrics appear as **N/A**.
 
-The dataset is a static snapshot. Replace `src/main/resources/data/service-usage.json` and rebuild to update it. Known cost omits missing or negative amounts, which could include credits. Daily percentiles cannot establish a combined request-level P95. Trend labels are heuristics, not service-level guarantees. The page uses modern CSS including `light-dark()`.
+Status compares the seven days ending on `to` with the preceding seven days, independently of `from`. Each metric needs at least five valid days in each window.
 
-## Performance decisions and local measurements
+- **Worsening** — Error rate rises by at least 0.5 percentage points or average daily P95 rises by at least 30%.
+- **Critical** — Both thresholds are met.
+- **Stable** — Both comparisons are available and neither threshold is met.
+- **Insufficient data** — No available metric triggers a warning and at least one comparison is unavailable.
 
-- Keep immutable service histories in memory, grouped once at startup. Requests scan only relevant histories and combine service totals for the overall summary. All counters are request-local.
-- Reuse the service options and dataset-wide quality report for the page lifetime. Search filters existing rows locally. Repeated identical submissions avoid extra requests, and newer filters cancel outdated requests.
-- Retain the full quality report in the API for compatibility. If the dataset grows, measure response size and consider a separate, paginated view for detailed anomalies.
+## Data quality
 
-The following results describe the earlier optimization work on Java 17, before the Java 8 migration.
+The supplied dataset has 241 rows. The loader accepts 239 after removing one exact duplicate and quarantining one conflicting row.
 
-| Local check | Before optimization | After optimization |
-| --- | ---: | ---: |
-| Median default API response | 11.65 ms | 10.50 ms |
-| Median time to dashboard rows | 107.7 ms | 131.0 ms |
-| API calls on load plus two unchanged submissions | 3 | 1 |
+- **Service names** — Trim whitespace and lowercase names. When date, normalized service and region collide, assume the single row already using the trimmed lowercase spelling is authoritative. Quarantine the other rows, or the entire group if there is no unique match.
+- **Missing observations** — Report gaps without inventing values. The ambiguous row remains unassigned, leaving a gap for `web-gateway` on October 19.
+- **Incomplete metrics** — Exclude two missing latency values and one negative cost only from their respective calculations. The cost could represent a credit, so known spending may be incomplete.
+- **Invalid input** — Missing identity fields, invalid traffic counts or negative latency stop startup.
 
-These are observations from one local comparison. The API test used 201 sequential requests after 40 warm-ups. Headless Edge measured 11 navigations after two warm-ups with the browser cache disabled, up to the first animation frame after the rows appeared. Initial page load was slower in this sample. The timings are too variable to predict performance on other machines.
+## Limitations and future improvements
+
+- Spring Boot 2.7.18 is a legacy release. [Open-source support for Spring Boot 2.x has ended](https://spring.io/blog/2023/11/23/spring-boot-2-7-18-available-now/). Use a supported stack for production.
+- The data is a static snapshot. Replace `src/main/resources/data/service-usage.json` and rebuild to refresh it. Daily percentiles cannot establish a combined request-level P95.
+- Alert thresholds are heuristics. A future improvement would let each service define thresholds based on its own reliability and latency objectives.
 
 ## Development assistance
 
-OpenAI Codex assisted with dataset analysis, implementation, Java 8 migration, tests, browser checks, code review and documentation. The dashboard uses Spring Boot, Jackson, HTML, CSS and vanilla JavaScript. It requires no AI service or API key at runtime.
+OpenAI Codex assisted with dataset analysis, implementation, testing, browser checks, code review and documentation. The application requires no AI service or API key at runtime.
