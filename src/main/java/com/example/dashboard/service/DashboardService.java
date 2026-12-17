@@ -3,13 +3,13 @@ package com.example.dashboard.service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
@@ -33,10 +33,13 @@ public class DashboardService {
 
 	public DashboardService(UsageDataLoader loader) {
 		this.loader = loader;
-		Map<String, List<UsageRecord>> grouped = loader.getRecords().stream()
-				.collect(Collectors.groupingBy(UsageRecord::service, TreeMap::new, Collectors.toUnmodifiableList()));
-		historyByService = Map.copyOf(grouped);
-		available = List.copyOf(grouped.keySet());
+		Map<String, List<UsageRecord>> grouped = new TreeMap<>();
+		for (UsageRecord row : loader.getRecords()) {
+			grouped.computeIfAbsent(row.getService(), key -> new ArrayList<>()).add(row);
+		}
+		grouped.replaceAll((name, rows) -> Collections.unmodifiableList(rows));
+		historyByService = Collections.unmodifiableMap(grouped);
+		available = Collections.unmodifiableList(new ArrayList<>(grouped.keySet()));
 	}
 
 	public DashboardResponse getDashboard(String service, LocalDate from, LocalDate to) {
@@ -47,8 +50,8 @@ public class DashboardService {
 		}
 
 		// The loader returns observations in chronological order.
-		LocalDate first = records.isEmpty() ? null : records.get(0).date();
-		LocalDate last = records.isEmpty() ? null : records.get(records.size() - 1).date();
+		LocalDate first = records.isEmpty() ? null : records.get(0).getDate();
+		LocalDate last = records.isEmpty() ? null : records.get(records.size() - 1).getDate();
 		LocalDate end = to == null ? last : to;
 		LocalDate start = from == null && end != null ? end.minusDays(6) : from;
 		if (start != null && end != null && start.isAfter(end)) {
@@ -57,12 +60,12 @@ public class DashboardService {
 
 		List<ServiceSummary> services = new ArrayList<>();
 		Totals overall = new Totals();
-		for (String name : filter.isEmpty() ? available : List.of(filter)) {
+		for (String name : filter.isEmpty() ? available : Collections.singletonList(filter)) {
 			List<UsageRecord> history = historyByService.get(name);
 			Totals selected = new Totals();
 			for (UsageRecord row : history) {
-				if (row.date().isAfter(end)) break;
-				if (row.date().isBefore(start)) continue;
+				if (row.getDate().isAfter(end)) break;
+				if (row.getDate().isBefore(start)) continue;
 				selected.add(row);
 			}
 			if (selected.empty) continue;
@@ -84,11 +87,11 @@ public class DashboardService {
 		BigDecimal cost;
 
 		void add(UsageRecord row) {
-			if (row.p95Ms() != null) {
-				latencySum += row.p95Ms();
+			if (row.getP95Ms() != null) {
+				latencySum += row.getP95Ms();
 				latencyCount++;
 			}
-			addSummary(row.requests(), row.errors(), row.costUsd(), row);
+			addSummary(row.getRequests(), row.getErrors(), row.getCostUsd(), row);
 		}
 
 		void merge(Totals other) {
@@ -102,7 +105,7 @@ public class DashboardService {
 			requests += volume;
 			errors += failures;
 			if (amount != null) cost = cost == null ? amount : cost.add(amount);
-			if (peak != null && peak.p95Ms() != null && (worst == null || peak.p95Ms() > worst.p95Ms())) {
+			if (peak != null && peak.getP95Ms() != null && (worst == null || peak.getP95Ms() > worst.getP95Ms())) {
 				worst = peak;
 			}
 		}
@@ -116,12 +119,12 @@ public class DashboardService {
 		}
 
 		Integer worstLatency() {
-			return worst == null ? null : worst.p95Ms();
+			return worst == null ? null : worst.getP95Ms();
 		}
 
 		Summary summary() {
 			return new Summary(empty ? null : requests, empty ? null : errors, errorRate(), worstLatency(),
-					worst == null ? null : worst.service(), worst == null ? null : worst.date(), cost);
+					worst == null ? null : worst.getService(), worst == null ? null : worst.getDate(), cost);
 		}
 	}
 
@@ -134,14 +137,14 @@ public class DashboardService {
 		int latencyCount;
 
 		void add(UsageRecord row) {
-			if (row.requests() > 0) {
-				trafficDays.add(row.date());
-				requests += row.requests();
-				errors += row.errors();
+			if (row.getRequests() > 0) {
+				trafficDays.add(row.getDate());
+				requests += row.getRequests();
+				errors += row.getErrors();
 			}
-			if (row.p95Ms() != null) {
-				latencyDays.add(row.date());
-				latencySum += row.p95Ms();
+			if (row.getP95Ms() != null) {
+				latencyDays.add(row.getDate());
+				latencySum += row.getP95Ms();
 				latencyCount++;
 			}
 		}
@@ -163,9 +166,9 @@ public class DashboardService {
 		Window current = new Window();
 		Window previous = new Window();
 		for (UsageRecord row : history) {
-			if (row.date().isAfter(end)) break;
-			if (row.date().isBefore(previousStart)) continue;
-			Window week = row.date().isBefore(start) ? previous : current;
+			if (row.getDate().isAfter(end)) break;
+			if (row.getDate().isBefore(previousStart)) continue;
+			Window week = row.getDate().isBefore(start) ? previous : current;
 			week.add(row);
 		}
 

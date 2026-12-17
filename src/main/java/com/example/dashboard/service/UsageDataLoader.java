@@ -4,13 +4,16 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,7 +33,35 @@ public class UsageDataLoader {
 
 	private static final Logger log = LoggerFactory.getLogger(UsageDataLoader.class);
 
-	private record ObservationKey(LocalDate date, String service, String region) {}
+	private static final class ObservationKey {
+		private final LocalDate date;
+		private final String service;
+		private final String region;
+
+		private ObservationKey(
+				LocalDate date,
+				String service,
+				String region) {
+			this.date = date;
+			this.service = service;
+			this.region = region;
+		}
+
+		@Override
+		public boolean equals(Object obj) {
+			if (this == obj) return true;
+			if (!(obj instanceof ObservationKey)) return false;
+			ObservationKey other = (ObservationKey) obj;
+			return Objects.equals(date, other.date)
+					&& Objects.equals(service, other.service)
+					&& Objects.equals(region, other.region);
+		}
+
+		@Override
+		public int hashCode() {
+			return Objects.hash(date, service, region);
+		}
+	}
 
 	private final List<UsageRecord> records;
 	private final DataQualityReport report;
@@ -48,13 +79,13 @@ public class UsageDataLoader {
 			throw new IOException("Expected a JSON array of non-null usage records.");
 		}
 
-		List<UsageRecord> distinct = raw.stream().distinct().toList();
+		List<UsageRecord> distinct = raw.stream().distinct().collect(Collectors.toList());
 		Map<ObservationKey, List<UsageRecord>> groups = new LinkedHashMap<>();
 		Set<String> services = new TreeSet<>();
 		for (UsageRecord row : distinct) {
 			String service = row.normalizedService();
 			services.add(service);
-			ObservationKey key = new ObservationKey(row.date(), service, row.region());
+			ObservationKey key = new ObservationKey(row.getDate(), service, row.getRegion());
 			groups.computeIfAbsent(key, ignored -> new ArrayList<>()).add(row);
 		}
 
@@ -73,7 +104,7 @@ public class UsageDataLoader {
 			if (selected == null) {
 				continue;
 			}
-			if (selected.p95Ms() == null) {
+			if (selected.getP95Ms() == null) {
 				missingLatency++;
 			}
 			if (selected.hasNegativeCost()) {
@@ -82,17 +113,17 @@ public class UsageDataLoader {
 			accepted.add(selected.cleaned());
 		}
 
-		accepted.sort(Comparator.comparing(UsageRecord::date));
-		records = List.copyOf(accepted);
+		accepted.sort(Comparator.comparing(UsageRecord::getDate));
+		records = Collections.unmodifiableList(accepted);
 		report = new DataQualityReport(raw.size(), records.size(), services.size(),
-				raw.size() - distinct.size(), List.copyOf(quarantined), missingLatency,
-				List.copyOf(negativeCosts), findMissingDays(raw, services));
+				raw.size() - distinct.size(), quarantined, missingLatency,
+				negativeCosts, findMissingDays(raw, services));
 
 		log.info("Usage data: {} raw, {} accepted, {} services, {} exact duplicates, "
 				+ "{} conflicts, {} missing latencies, {} negative costs, {} missing service-days: {}",
-				report.rawRecords(), report.acceptedRecords(), report.uniqueServices(),
-				report.exactDuplicates(), report.quarantinedRecords().size(), report.missingLatencyValues(),
-				report.negativeCosts().size(), report.missingServiceDays().size(), report.missingServiceDays());
+				report.getRawRecords(), report.getAcceptedRecords(), report.getUniqueServices(),
+				report.getExactDuplicates(), report.getQuarantinedRecords().size(), report.getMissingLatencyValues(),
+				report.getNegativeCosts().size(), report.getMissingServiceDays().size(), report.getMissingServiceDays());
 	}
 
 	private static UsageRecord selectRecord(List<UsageRecord> group) {
@@ -103,20 +134,20 @@ public class UsageDataLoader {
 		// Assume the already trimmed, lowercase spelling is authoritative only when unique.
 		// Otherwise quarantine the entire group. Never infer another service from traffic.
 		List<UsageRecord> canonical = group.stream()
-				.filter(row -> row.service().equals(row.normalizedService()))
-				.toList();
+				.filter(row -> row.getService().equals(row.normalizedService()))
+				.collect(Collectors.toList());
 		return canonical.size() == 1 ? canonical.get(0) : null;
 	}
 
 	private List<ServiceDay> findMissingDays(List<UsageRecord> raw, Set<String> services) {
 		if (raw.isEmpty()) {
-			return List.of();
+			return Collections.emptyList();
 		}
-		LocalDate first = raw.stream().map(UsageRecord::date).min(LocalDate::compareTo).orElseThrow();
-		LocalDate last = raw.stream().map(UsageRecord::date).max(LocalDate::compareTo).orElseThrow();
+		LocalDate first = raw.stream().map(UsageRecord::getDate).min(LocalDate::compareTo).orElseThrow(IllegalStateException::new);
+		LocalDate last = raw.stream().map(UsageRecord::getDate).max(LocalDate::compareTo).orElseThrow(IllegalStateException::new);
 		Set<ServiceDay> observed = new HashSet<>();
 		for (UsageRecord row : records) {
-			observed.add(new ServiceDay(row.service(), row.date()));
+			observed.add(new ServiceDay(row.getService(), row.getDate()));
 		}
 
 		List<ServiceDay> missing = new ArrayList<>();
@@ -128,7 +159,7 @@ public class UsageDataLoader {
 				}
 			}
 		}
-		return List.copyOf(missing);
+		return missing;
 	}
 
 	public List<UsageRecord> getRecords() {

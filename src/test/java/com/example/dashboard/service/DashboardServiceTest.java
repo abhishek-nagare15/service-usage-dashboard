@@ -7,10 +7,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;
 
+import com.example.dashboard.model.DashboardResponse;
 import com.example.dashboard.model.DashboardResponse.ServiceSummary;
 import com.example.dashboard.model.DashboardResponse.Status;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -20,15 +22,15 @@ class DashboardServiceTest {
 	private final List<String> rows = new ArrayList<>();
 
 	private void add(String service, int day, int requests, int errors, Integer latency) {
-		rows.add("""
-				{"service":"%s","date":"2025-01-%02d","region":"east","requests":%d,
-				 "errors":%d,"p95_ms":%s,"cost_usd":1}
-				""".formatted(service, day, requests, errors, latency));
+		rows.add(String.format(Locale.ROOT,
+				"{\"service\":\"%s\",\"date\":\"2025-01-%02d\",\"region\":\"east\","
+						+ "\"requests\":%d,\"errors\":%d,\"p95_ms\":%s,\"cost_usd\":1}",
+				service, day, requests, errors, latency));
 	}
 
 	private DashboardService dashboard() throws IOException {
 		String json = "[" + String.join(",", rows) + "]";
-		var resource = new ByteArrayResource(json.getBytes(StandardCharsets.UTF_8));
+		ByteArrayResource resource = new ByteArrayResource(json.getBytes(StandardCharsets.UTF_8));
 		return new DashboardService(new UsageDataLoader(new ObjectMapper().findAndRegisterModules(), resource));
 	}
 
@@ -38,9 +40,9 @@ class DashboardServiceTest {
 		add("mail", 2, 900, 0, 50);
 		add("idle", 2, 0, 0, null);
 
-		var result = dashboard().getDashboard(null, null, null);
-		assertThat(result.summary().errorRatePercent()).isEqualTo(1.0);
-		assertThat(result.services()).extracting(ServiceSummary::errorRatePercent)
+		DashboardResponse result = dashboard().getDashboard(null, null, null);
+		assertThat(result.getSummary().getErrorRatePercent()).isEqualTo(1.0);
+		assertThat(result.getServices()).extracting(ServiceSummary::getErrorRatePercent)
 				.containsExactly(null, 1.0);
 	}
 
@@ -61,26 +63,26 @@ class DashboardServiceTest {
 		}
 
 		LocalDate end = LocalDate.of(2025, 1, 14);
-		var result = dashboard().getDashboard(null, end, end);
-		assertThat(result.services()).extracting(ServiceSummary::status).containsExactly(
+		DashboardResponse result = dashboard().getDashboard(null, end, end);
+		assertThat(result.getServices()).extracting(ServiceSummary::getStatus).containsExactly(
 				Status.CRITICAL, Status.WORSENING, Status.STABLE,
 				Status.INSUFFICIENT_DATA, Status.WORSENING, Status.STABLE);
 	}
 
 	@Test
 	void handlesEmptyDatasetAndEmptySelectionWithoutInventingTotals() throws IOException {
-		var empty = dashboard().getDashboard(null, null, null);
-		assertThat(empty.services()).isEmpty();
-		assertThat(empty.to()).isNull();
-		assertThat(empty.summary().totalRequests()).isNull();
+		DashboardResponse empty = dashboard().getDashboard(null, null, null);
+		assertThat(empty.getServices()).isEmpty();
+		assertThat(empty.getTo()).isNull();
+		assertThat(empty.getSummary().getTotalRequests()).isNull();
 
 		add("mail", 1, 10, 1, null);
 		LocalDate missing = LocalDate.of(2025, 1, 2);
-		var result = dashboard().getDashboard(" MAIL ", missing, missing);
-		assertThat(result.availableServices()).containsExactly("mail");
-		assertThat(result.services()).isEmpty();
-		assertThat(result.summary().knownCostUsd()).isNull();
-		assertThat(result.summary().errorRatePercent()).isNull();
+		DashboardResponse result = dashboard().getDashboard(" MAIL ", missing, missing);
+		assertThat(result.getAvailableServices()).containsExactly("mail");
+		assertThat(result.getServices()).isEmpty();
+		assertThat(result.getSummary().getKnownCostUsd()).isNull();
+		assertThat(result.getSummary().getErrorRatePercent()).isNull();
 	}
 
 	@Test
@@ -90,9 +92,9 @@ class DashboardServiceTest {
 			add("mail", day, 10000, day > 7 ? 57 : 7, null);
 			add("idle", day, 0, 0, null);
 		}
-		var result = dashboard().getDashboard(null, null, null);
-		assertThat(result.services()).extracting(ServiceSummary::status)
+		DashboardResponse result = dashboard().getDashboard(null, null, null);
+		assertThat(result.getServices()).extracting(ServiceSummary::getStatus)
 				.containsExactly(Status.INSUFFICIENT_DATA, Status.WORSENING);
-		assertThat(result.summary().worstDailyP95Ms()).isNull();
+		assertThat(result.getSummary().getWorstDailyP95Ms()).isNull();
 	}
 }

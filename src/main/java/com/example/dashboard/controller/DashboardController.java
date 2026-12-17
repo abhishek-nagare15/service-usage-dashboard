@@ -2,6 +2,7 @@ package com.example.dashboard.controller;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.Collections;
 import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
@@ -42,6 +43,6 @@ public class DashboardController {
 
 	@ExceptionHandler(IllegalArgumentException.class)
 	public ResponseEntity<Map<String, String>> invalidFilter(IllegalArgumentException ex) {
-		return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+		return ResponseEntity.badRequest().body(Collections.singletonMap("error", ex.getMessage()));
 	}
 }

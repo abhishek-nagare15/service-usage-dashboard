@@ -4,7 +4,7 @@ An operations dashboard for reviewing service traffic, errors, latency and known
 
 ## Run locally
 
-Install JDK 17 and make sure `JAVA_HOME` points to the JDK directory and `java` is on your path. Run from the repository root with port 8080 available. The first run needs internet access to download Maven and dependencies. No separate database, frontend server or Maven installation is required.
+Install a Java 8 JDK, set `JAVA_HOME` to its directory and put its `bin` directory first on your path. Check that `javac -version` reports `1.8`. Run from the repository root with port 8080 available. The Maven Wrapper downloads Maven 3.9.11 and dependencies on first use. No separate database or frontend server is required.
 
 | Task | Windows PowerShell | macOS / Linux |
 | --- | --- | --- |
@@ -13,7 +13,13 @@ Install JDK 17 and make sure `JAVA_HOME` points to the JDK directory and `java` 
 
 Open [the dashboard](http://localhost:8080/). Spring Boot serves the static page and [GET /api/dashboard](http://localhost:8080/api/dashboard). Optional filters are `service`, `from` and `to` (inclusive, YYYY-MM-DD). The default is the final seven days of the cleaned data.
 
-The eight JUnit tests cover data cleaning, invalid input, weighted rates, empty results and trend detection.
+The eight JUnit 5 tests cover data cleaning, invalid input, weighted rates, empty results and trend detection.
+
+## Why Java 8
+
+I chose Java 8 because it is the version I know best and can explain confidently in an interview. The models use constructors, final fields and getters. The service groups records once and uses ordinary loops for the calculations.
+
+Spring Boot 2.7.18 supports Java 8. It is a legacy release, and [open-source support for Spring Boot 2.x has ended](https://spring.io/blog/2023/11/23/spring-boot-2-7-18-available-now/). This project is a local interview exercise. A production deployment should use a supported stack.
 
 ## Screenshots
 
@@ -39,7 +45,9 @@ The dataset is a static snapshot. Replace `src/main/resources/data/service-usage
 - Reuse the service options and dataset-wide quality report for the page lifetime. Search filters existing rows locally. Repeated identical submissions avoid extra requests, and newer filters cancel outdated requests.
 - Retain the full quality report in the API for compatibility. If the dataset grows, measure response size and consider a separate, paginated view for detailed anomalies.
 
-| Local check | Before | After |
+The following results describe the earlier optimization work on Java 17, before the Java 8 migration.
+
+| Local check | Before optimization | After optimization |
 | --- | ---: | ---: |
 | Median default API response | 11.65 ms | 10.50 ms |
 | Median time to dashboard rows | 107.7 ms | 131.0 ms |
@@ -49,4 +57,4 @@ These are observations from one local comparison. The API test used 201 sequenti
 
 ## Development assistance
 
-OpenAI Codex assisted with dataset analysis, implementation, tests, browser checks, code review and documentation. The dashboard uses Java 17, Spring Boot, Jackson, HTML, CSS and vanilla JavaScript. It requires no AI service or API key at runtime.
+OpenAI Codex assisted with dataset analysis, implementation, Java 8 migration, tests, browser checks, code review and documentation. The dashboard uses Spring Boot, Jackson, HTML, CSS and vanilla JavaScript. It requires no AI service or API key at runtime.
