@@ -1,0 +1,10 @@
+/target/
+/service-usage.json
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+*.log
+.env

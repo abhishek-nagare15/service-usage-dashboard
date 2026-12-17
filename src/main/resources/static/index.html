@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Service usage dashboard</title>
+	<script>
+		// Restore the override before the first paint. CSS handles the system default.
+		try {
+			const theme = localStorage.getItem("theme");
+			if (theme === "dark" || theme === "light") document.documentElement.dataset.theme = theme;
+		} catch {
+			// Storage can be disabled in private browsing.
+		}
+	</script>
+	<link rel="stylesheet" href="styles.css">
+	<script src="app.js" defer></script>
+</head>
+<body>
+	<header>
+		<div class="wrap bar">
+			<h1 class="brand">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>
+				Service operations
+			</h1>
+			<span id="coverage"></span>
+			<button id="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false">
+				<svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13a9 9 0 0 1-10-10A9 9 0 1 0 21 13Z"/></svg>
+				<svg class="sun" viewBox="0 0 24 24" aria-hidden="true">
+					<circle cx="12" cy="12" r="4"/>
+					<path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+				</svg>
+			</button>
+		</div>
+	</header>
+	<main class="wrap">
+		<div class="toolbar">
+			<form id="filters">
+				<label>Service<select name="service" id="service"><option value="">All services</option></select></label>
+				<label>From<input type="date" name="from" id="from" required></label>
+				<label>To<input type="date" name="to" id="to" required></label>
+				<button type="submit">Apply filters</button>
+				<button type="button" id="reset">Reset</button>
+			</form>
+		</div>
+		<div id="message" role="status">Loading service usage…</div>
+		<button id="retry" hidden>Retry</button>
+		<div id="dashboard" hidden>
+			<section class="metrics" aria-label="Usage metrics" aria-live="polite">
+				<article>
+					<h2>Total requests</h2>
+					<strong id="requests"></strong>
+					<p id="scope"></p>
+				</article>
+				<article>
+					<h2>Weighted error rate</h2>
+					<strong id="rate"></strong>
+					<p id="errors"></p>
+				</article>
+				<article>
+					<h2>Worst daily P95</h2>
+					<strong id="latency"></strong>
+					<p id="worst"></p>
+				</article>
+			</section>
+			<div id="warnings" role="status"></div>
+			<section class="panel" aria-labelledby="health">
+				<div class="table-heading">
+					<div>
+						<h2 id="health">Service health</h2>
+						<p id="comparison"></p>
+					</div>
+					<label class="search">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+						<input type="search" id="search" aria-label="Search services" placeholder="Search services">
+					</label>
+				</div>
+				<div class="scroll" tabindex="0" role="region" aria-label="Service health table">
+					<table aria-labelledby="health">
+						<thead>
+							<tr>
+								<th scope="col">Service</th>
+								<th scope="col">Status</th>
+								<th scope="col">Requests</th>
+								<th scope="col">Errors</th>
+								<th scope="col">Error rate</th>
+								<th scope="col">Worst daily P95</th>
+								<th scope="col">Avg. daily P95</th>
+								<th scope="col">Known cost</th>
+							</tr>
+						</thead>
+						<tbody id="rows"></tbody>
+					</table>
+				</div>
+				<p id="empty" role="status" hidden></p>
+			</section>
+			<details class="panel">
+				<summary>Data quality <span>Entire dataset</span></summary>
+				<dl id="quality"></dl>
+			</details>
+		</div>
+	</main>
+</body>
+</html>
